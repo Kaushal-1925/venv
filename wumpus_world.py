@@ -1,4 +1,9 @@
 
+def neighbours(r, c):
+    cells = [(r-1,c), (r+1,c), (r,c-1), (r,c+1)]
+    return [(x,y) for x,y in cells if 0 <= x < 4 and 0 <= y < 4]
+
+
 def wumpus_world():
 
     world = [
@@ -8,70 +13,97 @@ def wumpus_world():
         ["P", " ", "G", " "]
     ]
 
-    position = (0, 0)
     visited = set()
-    safe = {(0, 0)}
+    safe = {(0,0)}
+    stench_cells = []
+    breeze_cells = []
+    possible_wumpus = set()
+    possible_pits = set()
+
+    stack = [(0,0)]
     path = []
 
-    while True:
+    while stack:
 
-        r, c = position
-        visited.add(position)
-        path.append(position)
+        r,c = stack[-1]
 
-        print("\nAgent Position:", position)
+        if (r,c) not in visited:
 
-        if world[r][c] == "G":
-            print("Gold Found!")
-            print("Final Result: SUCCESS")
-            break
+            visited.add((r,c))
+            path.append((r,c))
 
-        # Check surrounding boxes
-        neighbours = [
-            (r-1, c), (r+1, c),
-            (r, c-1), (r, c+1)
-        ]
+            print("\nAgent Position:", (r,c))
 
-        breeze = False
-        stench = False
+            if world[r][c] == "G":
+                print("Gold Found!")
+                print("SUCCESS")
+                break
 
-        for nr, nc in neighbours:
-            if 0 <= nr < 4 and 0 <= nc < 4:
-                if world[nr][nc] == "P":
-                    breeze = True
-                if world[nr][nc] == "W":
-                    stench = True
+            cells = neighbours(r,c)
 
-        # Learn from percepts
-        if breeze:
-            print("Breeze detected! Avoiding surrounding boxes.")
-        if stench:
-            print("Stench detected! Avoiding surrounding boxes.")
+            breeze = any(world[x][y] == "P" for x,y in cells)
+            stench = any(world[x][y] == "W" for x,y in cells)
 
-        if not breeze and not stench:
-            print("No Breeze or Stench. Surrounding boxes are safe.")
+            if breeze:
+                print("Breeze detected!")
+                breeze_cells.append((r,c))
+            else:
+                print("No Breeze!")
+                possible_pits.update(cells)
 
-            for cell in neighbours:
-                nr, nc = cell
-                if 0 <= nr < 4 and 0 <= nc < 4:
+            if stench:
+                print("Stench detected!")
+                stench_cells.append((r,c))
+            else:
+                print("No Stench!")
+                possible_wumpus.update(cells)
+
+            safe.add((r,c))
+
+            # Infer Wumpus location
+            if stench_cells:
+                possible_wumpus = set(neighbours(*stench_cells[0]))
+
+                for cell in stench_cells[1:]:
+                    possible_wumpus.intersection_update(neighbours(*cell))
+
+                possible_wumpus -= safe
+
+            # Infer possible pit locations
+            for cell in breeze_cells:
+                possible_pits.update(neighbours(*cell))
+
+            possible_pits -= safe
+
+            print("Possible Wumpus:", possible_wumpus)
+            print("Possible Pits:", possible_pits)
+
+            # Add rooms confirmed safe by no breeze or stench
+            if not breeze and not stench:
+                for cell in cells:
                     safe.add(cell)
 
-        # Choose another safe path
+            # Remove known hazards from safe rooms
+            safe -= possible_wumpus
+            safe -= possible_pits
+
         found = False
 
-        for cell in neighbours:
+        for cell in neighbours(r,c):
             if cell in safe and cell not in visited:
-                position = cell
+                stack.append(cell)
                 found = True
                 break
 
         if not found:
-            print("No safe path available!")
-            print("Final Result: FAILURE")
-            break
+            print("Backtracking...")
+            stack.pop()
 
-    print("\nFinal Agent Path:")
-    print(path)
+    else:
+        print("\nNo safe path found!")
+        print("FAILURE")
+
+    print("\nFinal Path:", path)
 
 
 wumpus_world()
